@@ -192,7 +192,7 @@ def sales_log(branch_id: int, status="All", payment="All", d_from=None, d_to=Non
 def branches_rating() -> pd.DataFrame:
     return df_query(
         """
-        SELECT b.id AS branch_id, b.name AS branch_name,
+        SELECT b.name AS branch_name,
                COALESCE(s.revenue, 0) AS revenue,
                COALESCE(s.avg_check, 0) AS avg_check,
                COALESCE(s.paid_checks, 0) AS paid_checks,

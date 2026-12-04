@@ -34,7 +34,7 @@ if user is None:
             except Exception as e:
                 st.sidebar.error(str(e))
 else:
-    st.sidebar.success(f"Пользователь: {user['username']}")
+    st.sidebar.success(user['username'])
     if st.sidebar.button("Выйти", use_container_width=True):
         st.session_state.user = None
         st.session_state.page = "Главная"
