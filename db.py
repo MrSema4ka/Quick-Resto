@@ -16,18 +16,22 @@ def get_conn():
     return psycopg2.connect(**DB)
 
 
-def df_query(sql: str, params=None) -> pd.DataFrame:
-    with get_conn() as conn:
-        return pd.read_sql_query(sql, conn, params=params)
-
-
-def run_tx(sql: str, params=None, fetch_one: bool = False):
+def df_query(sql, params=None):
     conn = get_conn()
     try:
-        with conn.cursor() as cur:
-            cur.execute(sql, params)
-            result = cur.fetchone() if fetch_one else None
+        return pd.read_sql_query(sql, conn, params=params)
+    finally:
+        conn.close()
+
+
+def run_tx(sql, params=None, fetch_one=False):
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute(sql, params)
+        result = cur.fetchone() if fetch_one else None
         conn.commit()
+        cur.close()
         return result
     except Exception:
         conn.rollback()
@@ -36,45 +40,40 @@ def run_tx(sql: str, params=None, fetch_one: bool = False):
         conn.close()
 
 
-def load_table(name: str) -> pd.DataFrame:
+def load_table(name):
     return df_query(f"SELECT * FROM {name};")
 
 
-def last_date(branch_id: int):
+def last_date(branch_id):
     df = df_query("SELECT MAX(created_at) AS d FROM sales WHERE branch_id = %s;", (branch_id,))
     return df["d"].iloc[0]
 
 
-def today_stats(branch_id: int) -> pd.DataFrame:
+def today_stats(branch_id):
     d = last_date(branch_id)
-    return df_query(
-        """
+    sql = """
         SELECT status, COUNT(*) AS checks_count, COALESCE(SUM(total_amount), 0) AS total_sum
         FROM sales
         WHERE branch_id = %s AND created_at = %s
         GROUP BY status;
-        """,
-        (branch_id, d),
-    )
+    """
+    return df_query(sql, (branch_id, d))
 
 
-def today_payments(branch_id: int) -> pd.DataFrame:
+def today_payments(branch_id):
     d = last_date(branch_id)
-    return df_query(
-        """
+    sql = """
         SELECT payment_method, COUNT(*) AS count, SUM(total_amount) AS amount
         FROM sales
         WHERE branch_id = %s AND created_at = %s AND status = 'Paid'
         GROUP BY payment_method;
-        """,
-        (branch_id, d),
-    )
+    """
+    return df_query(sql, (branch_id, d))
 
 
-def top_products(branch_id: int, days: int = 7) -> pd.DataFrame:
+def top_products(branch_id, days=7):
     d = last_date(branch_id)
-    df = df_query(
-        """
+    sql = """
         SELECT p.name, SUM(si.amount) AS sold_qty, SUM(si.line_total) AS revenue
         FROM sale_items si
         JOIN sales s ON s.id = si.sale_id
@@ -83,9 +82,8 @@ def top_products(branch_id: int, days: int = 7) -> pd.DataFrame:
         GROUP BY p.name
         ORDER BY revenue DESC
         LIMIT 5;
-        """,
-        (branch_id, d, days),
-    )
+    """
+    df = df_query(sql, (branch_id, d, days))
     total = df["revenue"].sum()
     if total > 0:
         df["percent"] = (df["revenue"] / total * 100).round(1)
@@ -94,72 +92,69 @@ def top_products(branch_id: int, days: int = 7) -> pd.DataFrame:
     return df
 
 
-def avg_check(branch_id: int) -> float:
-    df = df_query(
-        "SELECT COALESCE(AVG(total_amount), 0) AS v FROM sales WHERE branch_id = %s AND status = 'Paid';",
-        (branch_id,),
-    )
+def avg_check(branch_id):
+    sql = "SELECT COALESCE(AVG(total_amount), 0) AS v FROM sales WHERE branch_id = %s AND status = 'Paid';"
+    df = df_query(sql, (branch_id,))
     return round(float(df["v"].iloc[0]), 2)
 
 
-def daily_revenue(branch_id: int) -> pd.DataFrame:
-    return df_query(
-        """
+def daily_revenue(branch_id):
+    sql = """
         SELECT created_at, SUM(total_amount) AS revenue
         FROM sales
         WHERE branch_id = %s AND status = 'Paid'
         GROUP BY created_at
         ORDER BY created_at;
-        """,
-        (branch_id,),
-    )
+    """
+    return df_query(sql, (branch_id,))
 
 
-def process_stock_doc(branch_id: int, product_id: int, doc_type: str, amount: int, doc_date, comment: str = ""):
+def process_stock_doc(branch_id, product_id, doc_type, amount, doc_date, comment=""):
     doc_type = doc_type.upper()
     if doc_type not in ("IN", "OUT") or amount <= 0:
-        raise ValueError("Нужен тип IN/OUT и количество > 0")
+        raise ValueError("Нужен тип IN/OUT и количество больше 0")
 
     conn = get_conn()
     try:
-        with conn.cursor() as cur:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT id, amount FROM branch_stock WHERE branch_id = %s AND product_id = %s FOR UPDATE;",
+            (branch_id, product_id),
+        )
+        row = cur.fetchone()
+        current_qty = row[1] if row else 0
+
+        if doc_type == "OUT" and current_qty < amount:
+            raise ValueError(f"Мало остатка: есть {current_qty}, нужно {amount}")
+
+        if doc_type == "IN":
+            new_qty = current_qty + amount
+        else:
+            new_qty = current_qty - amount
+
+        if row is None:
             cur.execute(
-                "SELECT id, amount FROM branch_stock WHERE branch_id = %s AND product_id = %s FOR UPDATE;",
-                (branch_id, product_id),
+                "INSERT INTO branch_stock (branch_id, product_id, amount) VALUES (%s, %s, %s);",
+                (branch_id, product_id, new_qty),
             )
-            row = cur.fetchone()
-            current_qty = row[1] if row else 0
-
-            if doc_type == "OUT" and current_qty < amount:
-                raise ValueError(f"Мало остатка: есть {current_qty}, нужно {amount}")
-
-            if doc_type == "IN":
-                new_qty = current_qty + amount
-            else:
-                new_qty = current_qty - amount
-
-            if row is None:
-                cur.execute(
-                    "INSERT INTO branch_stock (branch_id, product_id, amount) VALUES (%s, %s, %s);",
-                    (branch_id, product_id, new_qty),
-                )
-            else:
-                cur.execute(
-                    "UPDATE branch_stock SET amount = %s WHERE id = %s;",
-                    (new_qty, row[0]),
-                )
-
+        else:
             cur.execute(
-                """
-                INSERT INTO stock_documents (branch_id, product_id, doc_type, amount, doc_date, comment)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                RETURNING id;
-                """,
-                (branch_id, product_id, doc_type, amount, doc_date, comment),
+                "UPDATE branch_stock SET amount = %s WHERE id = %s;",
+                (new_qty, row[0]),
             )
-            doc_id = cur.fetchone()[0]
+
+        cur.execute(
+            """
+            INSERT INTO stock_documents (branch_id, product_id, doc_type, amount, doc_date, comment)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            RETURNING id;
+            """,
+            (branch_id, product_id, doc_type, amount, doc_date, comment),
+        )
+        doc_id = cur.fetchone()[0]
 
         conn.commit()
+        cur.close()
         return {"doc_id": doc_id, "new_amount": new_qty}
     except Exception:
         conn.rollback()
@@ -168,7 +163,7 @@ def process_stock_doc(branch_id: int, product_id: int, doc_type: str, amount: in
         conn.close()
 
 
-def sales_log(branch_id: int, status="All", payment="All", d_from=None, d_to=None) -> pd.DataFrame:
+def sales_log(branch_id, status="All", payment="All", d_from=None, d_to=None):
     sql = "SELECT created_at, payment_method, status, total_amount FROM sales WHERE branch_id = %s"
     params = [branch_id]
 
@@ -189,9 +184,8 @@ def sales_log(branch_id: int, status="All", payment="All", d_from=None, d_to=Non
     return df_query(sql, params)
 
 
-def branches_rating() -> pd.DataFrame:
-    return df_query(
-        """
+def branches_rating():
+    sql = """
         SELECT b.name AS branch_name,
                COALESCE(s.revenue, 0) AS revenue,
                COALESCE(s.avg_check, 0) AS avg_check,
@@ -209,48 +203,52 @@ def branches_rating() -> pd.DataFrame:
             FROM stock_documents WHERE doc_type = 'OUT' GROUP BY branch_id
         ) w ON w.branch_id = b.id
         ORDER BY revenue DESC;
-        """
-    )
+    """
+    return df_query(sql)
 
 
-def add_product(name: str, category: str, sale_price: float, min_stock: int, unit: str = "шт", purchase_price: float = 0.0):
+def add_product(name, category, sale_price, min_stock, unit="шт", purchase_price=0.0):
     if not name.strip():
         raise ValueError("Введите название")
-    row = run_tx(
-        """
+    sql = """
         INSERT INTO products (name, category, sale_price, min_stock, unit, purchase_price)
         VALUES (%s, %s, %s, %s, %s, %s)
         RETURNING id;
-        """,
+    """
+    row = run_tx(
+        sql,
         (name.strip(), category.strip(), sale_price, min_stock, unit.strip() or "шт", purchase_price),
         fetch_one=True,
     )
     return row[0]
 
 
-def update_product(product_id: int, price: float, min_stock: int):
-    run_tx("UPDATE products SET price = %s, min_stock = %s WHERE id = %s;", (price, min_stock, product_id))
+def update_product(product_id, sale_price, min_stock):
+    run_tx(
+        "UPDATE products SET sale_price = %s, min_stock = %s WHERE id = %s;",
+        (sale_price, min_stock, product_id),
+    )
 
 
-def set_product_stop_list(product_id: int, is_available: bool):
+def set_product_stop_list(product_id, is_available):
     run_tx("UPDATE products SET is_available = %s WHERE id = %s;", (is_available, product_id))
 
 
-def delete_product(product_id: int):
+def delete_product(product_id):
     try:
         run_tx("DELETE FROM products WHERE id = %s;", (product_id,))
     except psycopg2.errors.ForeignKeyViolation as e:
         raise ValueError("Нельзя удалить товар, который уже есть в продажах или складе. Лучше поставь его в стоп-лист.") from e
 
 
-def hash_pw(password: str, salt: str | None = None) -> str:
+def hash_pw(password, salt=None):
     if salt is None:
         salt = os.urandom(16).hex()
     digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100_000).hex()
     return f"{salt}${digest}"
 
 
-def register_user(username: str, password: str, role: str = "user") -> dict:
+def register_user(username, password, role="user"):
     name = username.strip()
     if len(name) < 3 or len(password) < 4:
         raise ValueError("Логин >= 3 символов, пароль >= 4")
@@ -265,7 +263,7 @@ def register_user(username: str, password: str, role: str = "user") -> dict:
     return {"id": row[0], "username": row[1], "role": row[2]}
 
 
-def login_user(username: str, password: str) -> dict | None:
+def login_user(username, password):
     df = df_query("SELECT id, username, password_hash, role FROM users WHERE username = %s;", (username.strip(),))
     if df.empty:
         return None
@@ -276,9 +274,9 @@ def login_user(username: str, password: str) -> dict | None:
     return {"id": int(df["id"].iloc[0]), "username": df["username"].iloc[0], "role": df["role"].iloc[0]}
 
 
-def list_users() -> pd.DataFrame:
+def list_users():
     return df_query("SELECT id, username, role, created_at FROM users ORDER BY id;")
 
 
-def set_user_role(user_id: int, role: str):
+def set_user_role(user_id, role):
     run_tx("UPDATE users SET role = %s WHERE id = %s;", (role, user_id))

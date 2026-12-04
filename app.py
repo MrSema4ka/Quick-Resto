@@ -34,7 +34,7 @@ if user is None:
             except Exception as e:
                 st.sidebar.error(str(e))
 else:
-    st.sidebar.success(user['username'])
+    st.sidebar.success(user["username"])
     if st.sidebar.button("Выйти", use_container_width=True):
         st.session_state.user = None
         st.session_state.page = "Главная"
@@ -63,7 +63,10 @@ if st.session_state.page not in pages:
     st.session_state.page = "Главная"
 
 for p in pages:
-    btn_type = "primary" if st.session_state.page == p else "secondary"
+    if st.session_state.page == p:
+        btn_type = "primary"
+    else:
+        btn_type = "secondary"
     if st.sidebar.button(p, use_container_width=True, type=btn_type):
         st.session_state.page = p
         st.rerun()
@@ -72,21 +75,23 @@ page = st.session_state.page
 st.title(f"Quick Resto — {page}")
 st.caption(f"Кофейня: {branch_names[branch_id]}")
 
+
+def get_stat(stats_df, status_name, col_name):
+    rows = stats_df[stats_df["status"] == status_name]
+    if rows.empty:
+        return 0
+    return int(rows[col_name].iloc[0])
+
+
 if page == "Главная":
     st.caption(f"Дата данных: {db.last_date(branch_id)}")
     stats = db.today_stats(branch_id)
 
-    def get_stat(status_name: str, col_name: str) -> int:
-        rows = stats[stats["status"] == status_name]
-        if rows.empty:
-            return 0
-        return int(rows[col_name].iloc[0])
-
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Выручка за день", f"{get_stat('Paid', 'total_sum')} ₸")
-    c2.metric("Оплачено чеков", get_stat("Paid", "checks_count"))
-    c3.metric("Возвраты", get_stat("Refund", "checks_count"))
-    c4.metric("Отмены", get_stat("Cancelled", "checks_count"))
+    c1.metric("Выручка за день", f"{get_stat(stats, 'Paid', 'total_sum')} ₸")
+    c2.metric("Оплачено чеков", get_stat(stats, "Paid", "checks_count"))
+    c3.metric("Возвраты", get_stat(stats, "Refund", "checks_count"))
+    c4.metric("Отмены", get_stat(stats, "Cancelled", "checks_count"))
 
     pay_df = db.today_payments(branch_id)
     if not pay_df.empty:
@@ -99,7 +104,8 @@ if page == "Главная":
         period_label = st.selectbox("Период", list(period_map.keys()), index=1)
         top_df = db.top_products(branch_id, period_map[period_label])
         if not top_df.empty:
-            st.plotly_chart(px.pie(top_df, names="name", values="revenue", hole=0.5), use_container_width=True)
+            fig_pie = px.pie(top_df, names="name", values="revenue", hole=0.5)
+            st.plotly_chart(fig_pie, use_container_width=True)
             st.dataframe(top_df, use_container_width=True, hide_index=True)
 
     with col2:
@@ -107,7 +113,8 @@ if page == "Главная":
         st.subheader("Выручка по дням")
         rev_df = db.daily_revenue(branch_id)
         if not rev_df.empty:
-            st.plotly_chart(px.bar(rev_df, x="created_at", y="revenue"), use_container_width=True)
+            fig_bar = px.bar(rev_df, x="created_at", y="revenue")
+            st.plotly_chart(fig_bar, use_container_width=True)
 
 elif page == "Продажи":
     c1, c2, c3, c4 = st.columns(4)
