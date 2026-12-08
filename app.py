@@ -187,7 +187,7 @@ elif page == "Админ-панель" and is_admin:
             if st.form_submit_button("Сохранить"):
                 try:
                     db.update_product(prod_id, price, min_stock)
-                    st.success("Обновлено")
+                    st.success("Данные товара обновлены")
                     st.rerun()
                 except Exception as e:
                     st.error(str(e))
