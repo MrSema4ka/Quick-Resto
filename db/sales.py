@@ -1,13 +1,11 @@
 import pandas as pd
 from db.conn import df_query
 
-
 def last_date(branch_id):
     df = df_query("SELECT MAX(created_at) AS d FROM sales WHERE branch_id = %s;", (branch_id,))
     if df.empty:
         return None
     return df["d"].iloc[0]
-
 
 def today_stats(branch_id):
     d = last_date(branch_id)
@@ -22,7 +20,6 @@ def today_stats(branch_id):
     """
     return df_query(sql, (branch_id, d))
 
-
 def today_payments(branch_id):
     d = last_date(branch_id)
     if d is None or pd.isna(d):
@@ -35,7 +32,6 @@ def today_payments(branch_id):
         GROUP BY payment_method;
     """
     return df_query(sql, (branch_id, d))
-
 
 def top_products(branch_id, days=7):
     d = last_date(branch_id)
@@ -64,14 +60,12 @@ def top_products(branch_id, days=7):
         df["percent"] = 0
     return df
 
-
 def avg_check(branch_id):
     sql = "SELECT COALESCE(AVG(total_amount), 0) AS v FROM sales WHERE branch_id = %s AND status = 'Paid';"
     df = df_query(sql, (branch_id,))
     if df.empty or df["v"].iloc[0] is None or pd.isna(df["v"].iloc[0]):
         return 0.0
     return round(float(df["v"].iloc[0]), 2)
-
 
 def daily_revenue(branch_id):
     sql = """
@@ -82,7 +76,6 @@ def daily_revenue(branch_id):
         ORDER BY created_at;
     """
     return df_query(sql, (branch_id,))
-
 
 def sales_log(branch_id, status="All", payment="All", d_from=None, d_to=None):
     sql = "SELECT created_at, payment_method, status, total_amount FROM sales WHERE branch_id = %s"
@@ -103,7 +96,6 @@ def sales_log(branch_id, status="All", payment="All", d_from=None, d_to=None):
 
     sql += " ORDER BY created_at DESC, id DESC;"
     return df_query(sql, params)
-
 
 def branches_rating():
     sql = """

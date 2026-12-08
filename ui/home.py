@@ -15,7 +15,6 @@ def get_stat(df, status, col):
         return 0
     return int(val)
 
-
 def render_home(branch_id):
     st.caption(f"Дата данных: {sales_db.last_date(branch_id)}")
     stats = sales_db.today_stats(branch_id)

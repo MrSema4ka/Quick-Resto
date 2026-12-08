@@ -1,7 +1,6 @@
 import streamlit as st
 from db import sales as sales_db
 
-
 def render_sales(branch_id):
     c1, c2, c3, c4 = st.columns(4)
     status = c1.selectbox("Статус", ["All", "Paid", "Refund", "Cancelled"])
@@ -12,10 +11,8 @@ def render_sales(branch_id):
     log_df = sales_db.sales_log(branch_id, status, payment, d_from, d_to)
     st.dataframe(log_df, use_container_width=True, hide_index=True)
 
-
 def render_products(products):
     st.dataframe(products, use_container_width=True, hide_index=True)
-
 
 def render_reports():
     st.subheader("Рейтинг точек")

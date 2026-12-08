@@ -1,7 +1,6 @@
 import psycopg2
 from db.conn import get_conn, run_tx
 
-
 def process_stock_doc(branch_id, product_id, doc_type, amount, doc_date, comment=""):
     doc_type = doc_type.upper()
     if doc_type not in ("IN", "OUT") or amount <= 0:
@@ -57,7 +56,6 @@ def process_stock_doc(branch_id, product_id, doc_type, amount, doc_date, comment
     finally:
         conn.close()
 
-
 def add_product(name, category, sale_price, min_stock, unit="шт", purchase_price=0.0):
     if not name.strip():
         raise ValueError("Введите название")
@@ -72,17 +70,14 @@ def add_product(name, category, sale_price, min_stock, unit="шт", purchase_pri
     )
     return row[0]
 
-
 def update_product(product_id, sale_price, min_stock):
     run_tx(
         "UPDATE products SET sale_price = %s, min_stock = %s WHERE id = %s;",
         (sale_price, min_stock, product_id),
     )
 
-
 def set_product_stop_list(product_id, is_available):
     run_tx("UPDATE products SET is_available = %s WHERE id = %s;", (is_available, product_id))
-
 
 def delete_product(product_id):
     try:

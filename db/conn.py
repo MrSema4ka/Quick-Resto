@@ -10,10 +10,8 @@ DB = {
     "client_encoding": "utf8",
 }
 
-
 def get_conn():
     return psycopg2.connect(**DB)
-
 
 def df_query(sql, params=None):
     conn = get_conn()
@@ -21,7 +19,6 @@ def df_query(sql, params=None):
         return pd.read_sql_query(sql, conn, params=params)
     finally:
         conn.close()
-
 
 def run_tx(sql, params=None, fetch_one=False):
     conn = get_conn()
@@ -40,7 +37,6 @@ def run_tx(sql, params=None, fetch_one=False):
         raise
     finally:
         conn.close()
-
 
 def load_table(name):
     return df_query(f"SELECT * FROM {name};")
