@@ -1,6 +1,6 @@
 import streamlit as st
-from db import auth as auth_db
-from db import inventory as inv_db
+from src.ui.user import auth as auth_db
+from src.ui.user import inventory as inv_db
 
 def render_admin(products, product_names):
     t1, t2, t3, t4 = st.tabs(["Новый товар", "Цена и мин. остаток", "Пользователи", "Стоп-лист и удаление"])

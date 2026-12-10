@@ -1,5 +1,5 @@
 import streamlit as st
-from db import sales as sales_db
+from src.ui.user import sales as sales_db
 
 def render_sales(branch_id):
     c1, c2, c3, c4 = st.columns(4)

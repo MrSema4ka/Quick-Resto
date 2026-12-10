@@ -1,7 +1,7 @@
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-from db import sales as sales_db
+from src.ui.user import sales as sales_db
 
 def get_stat(df, status, col):
     if not isinstance(df, pd.DataFrame) or df.empty or "status" not in df.columns:

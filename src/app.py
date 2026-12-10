@@ -1,10 +1,10 @@
 import streamlit as st
-from db import auth as auth_db
-from db import conn as db_conn
-from ui.admin import render_admin
-from ui.home import render_home
-from ui.sales import render_products, render_reports, render_sales
-from ui.stock import render_stock
+from src.ui.user import auth as auth_db
+from src.db import conn as db_conn
+from src.ui.admin import render_admin
+from src.ui.home import render_home
+from src.ui.sales import render_products, render_reports, render_sales
+from src.ui.user.stock import render_stock
 
 st.set_page_config(page_title="Quick Resto", layout="wide")
 
@@ -90,3 +90,4 @@ elif page == "Отчёты":
     render_reports()
 elif page == "Админ-панель":
     render_admin(products, product_names)
+    

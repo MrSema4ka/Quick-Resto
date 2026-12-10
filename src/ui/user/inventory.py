@@ -1,5 +1,5 @@
 import psycopg2
-from db.conn import get_conn, run_tx
+from src.db.conn import get_conn, run_tx
 
 def process_stock_doc(branch_id, product_id, doc_type, amount, doc_date, comment=""):
     doc_type = doc_type.upper()

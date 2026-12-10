@@ -1,5 +1,5 @@
 import pandas as pd
-from db.conn import df_query
+from src.db.conn import df_query
 
 def last_date(branch_id):
     df = df_query("SELECT MAX(created_at) AS d FROM sales WHERE branch_id = %s;", (branch_id,))
@@ -83,7 +83,7 @@ def sales_log(branch_id, status="All", payment="All", d_from=None, d_to=None):
 
     if status != "All":
         sql += " AND status = %s"
-        params.append(status)
+        params.append(status) 
     if payment != "All":
         sql += " AND payment_method = %s"
         params.append(payment)

@@ -1,6 +1,6 @@
 from datetime import date
 import streamlit as st
-from db import inventory as inv_db
+from src.ui.user import inventory as inv_db
 
 def render_stock(branch_id, user, products, product_names, stock, docs):
     st.subheader("Провести приход (IN) / списание (OUT)")
