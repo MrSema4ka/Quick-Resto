@@ -13,7 +13,6 @@ if "user" not in st.session_state:
 if "page" not in st.session_state:
     st.session_state.page = "Главная"
 
-# Если в сессии остался старый формат user (не dict), сбрасываем для безопасности
 if st.session_state.user is not None and not isinstance(st.session_state.user, dict):
     st.session_state.user = None
 
@@ -51,7 +50,6 @@ else:
         st.session_state.page = "Главная"
         st.rerun()
 
-# --- ВОТ СЮДА ВСТАВЛЕНА ПРОВЕРКА БАНА ---
 if user is not None:
     users_df = auth_db.list_users()
     current_row = users_df[users_df["id"] == int(user["id"])]
@@ -60,7 +58,12 @@ if user is not None:
         st.session_state.user = None
         st.error("Ваш аккаунт заблокирован. Доступ к системе закрыт.")
         st.stop()
-# ---------------------------------------
+
+if st.session_state.user is None:
+    st.info("Войдите или зарегистрируйтесь в боковом меню, чтобы открыть Quick Resto.")
+    st.stop()
+
+user = st.session_state.user
 
 st.sidebar.divider()
 
