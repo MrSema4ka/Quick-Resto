@@ -13,6 +13,10 @@ if "user" not in st.session_state:
 if "page" not in st.session_state:
     st.session_state.page = "Главная"
 
+# Если в сессии остался старый формат user (не dict), сбрасываем для безопасности
+if st.session_state.user is not None and not isinstance(st.session_state.user, dict):
+    st.session_state.user = None
+
 st.sidebar.title("Quick Resto")
 user = st.session_state.user
 
@@ -21,23 +25,23 @@ if user is None:
     with st.sidebar.form("auth_form"):
         username = st.text_input("Логин")
         password = st.text_input("Пароль", type="password")
-        if mode == "Вход":
-            btn_text = "Войти"
-        else:
-            btn_text = "Создать"
+        btn_text = "Войти" if mode == "Вход" else "Создать"
 
         if st.form_submit_button(btn_text, use_container_width=True):
             try:
                 if mode == "Вход":
-                    logged = auth_db.login_user(username, password)
+                    logged_user, message = auth_db.login_user(username, password)
+                    if logged_user:
+                        st.session_state.user = logged_user
+                        st.rerun()
+                    else:
+                        st.sidebar.error(message)
                 else:
-                    logged = auth_db.register_user(username, password)
-
-                if logged:
-                    st.session_state.user = logged
+                    created_user = auth_db.register_user(username, password)
+                    if isinstance(created_user, tuple):
+                        created_user = created_user[0]
+                    st.session_state.user = created_user
                     st.rerun()
-                else:
-                    st.sidebar.error("Неверный логин или пароль")
             except Exception as e:
                 st.sidebar.error(str(e))
 else:
@@ -46,6 +50,17 @@ else:
         st.session_state.user = None
         st.session_state.page = "Главная"
         st.rerun()
+
+# --- ВОТ СЮДА ВСТАВЛЕНА ПРОВЕРКА БАНА ---
+if user is not None:
+    users_df = auth_db.list_users()
+    current_row = users_df[users_df["id"] == int(user["id"])]
+
+    if current_row.empty or current_row.iloc[0]["role"] == "ban":
+        st.session_state.user = None
+        st.error("Ваш аккаунт заблокирован. Доступ к системе закрыт.")
+        st.stop()
+# ---------------------------------------
 
 st.sidebar.divider()
 
@@ -56,20 +71,23 @@ docs = db_conn.load_table("stock_documents")
 
 branch_names = dict(zip(branches["id"], branches["name"]))
 product_names = dict(zip(products["id"], products["name"]))
-branch_id = int(st.sidebar.selectbox("Кофейня", branches["id"], format_func=lambda x: branch_names[x]))
+branch_id = int(
+    st.sidebar.selectbox(
+        "Кофейня",
+        branches["id"],
+        format_func=lambda x: branch_names[x],
+    )
+)
 
 pages = ["Главная", "Продажи", "Номенклатура", "Складские документы", "Отчёты"]
-if user is not None and user["role"] == "admin":
+if isinstance(user, dict) and user.get("role") == "admin":
     pages.append("Админ-панель")
 
 if st.session_state.page not in pages:
     st.session_state.page = "Главная"
 
 for p in pages:
-    if st.session_state.page == p:
-        btn_type = "primary"
-    else:
-        btn_type = "secondary"
+    btn_type = "primary" if st.session_state.page == p else "secondary"
     if st.sidebar.button(p, use_container_width=True, type=btn_type):
         st.session_state.page = p
         st.rerun()
@@ -89,5 +107,4 @@ elif page == "Складские документы":
 elif page == "Отчёты":
     render_reports()
 elif page == "Админ-панель":
-    render_admin(products, product_names)
-    
+    render_admin(products, product_names, current_user_id=user["id"])
