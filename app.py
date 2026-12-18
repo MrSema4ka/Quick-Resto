@@ -110,4 +110,9 @@ elif page == "Складские документы":
 elif page == "Отчёты":
     render_reports()
 elif page == "Админ-панель":
-    render_admin(products, product_names, current_user_id=user["id"])
+    render_admin(
+    products,
+    product_names,
+    current_user_id=user["id"],
+    user_role=user["role"],
+)

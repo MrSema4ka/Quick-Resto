@@ -1,9 +1,52 @@
+import os
+import subprocess
+from datetime import datetime
 import streamlit as st
 from src.ui.user import auth as auth_db
 from src.ui.user import inventory as inv_db
 
+DEFAULT_PG_DUMP = r"C:\Program Files\PostgreSQL\18\bin\pg_dump.exe"
 
-def render_admin(products, product_names, current_user_id=None):
+
+def create_pg_backup_bytes(
+    dbname,
+    user_role,
+    user="postgres",
+    password="",
+    host="localhost",
+    port="5432",
+    pg_dump_path=DEFAULT_PG_DUMP,
+):
+    if user_role != "admin":
+        raise PermissionError("Создавать бэкап базы данных может только администратор")
+
+    env = os.environ.copy()
+    if password:
+        env["PGPASSWORD"] = password
+
+    cmd = [
+        pg_dump_path,
+        "-h",
+        str(host),
+        "-p",
+        str(port),
+        "-U",
+        str(user),
+        "-F",
+        "p",
+        str(dbname),
+    ]
+
+    result = subprocess.run(cmd, env=env, capture_output=True)
+    if result.returncode != 0:
+        err = result.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"Ошибка pg_dump: {err}")
+
+    filename = f"backup_{dbname}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.sql"
+    return filename, result.stdout
+
+
+def render_admin(products, product_names, current_user_id=None, user_role=None):
     t1, t2, t3, t4 = st.tabs(
         ["Новый товар", "Цена и мин. остаток", "Пользователи", "Стоп-лист и удаление"]
     )
@@ -106,3 +149,32 @@ def render_admin(products, product_names, current_user_id=None):
                     st.rerun()
                 except Exception as e:
                     st.error(str(e))
+
+    if user_role == "admin":
+        st.divider()
+        st.subheader("Сделать бекап")
+
+        if st.button("Бэкап базы данных", type="primary"):
+            try:
+                fname, dump_bytes = create_pg_backup_bytes(
+                    dbname=os.getenv("PGDATABASE", "quick_resto"),
+                    user_role=user_role,
+                    user=os.getenv("PGUSER", "postgres"),
+                    password=os.getenv("PGPASSWORD", ""),
+                    host=os.getenv("PGHOST", "localhost"),
+                    port=os.getenv("PGPORT", "5432"),
+                    pg_dump_path=os.getenv("PG_DUMP_PATH", DEFAULT_PG_DUMP),
+                )
+                st.session_state["last_backup_name"] = fname
+                st.session_state["last_backup_data"] = dump_bytes
+                st.success(f"Бэкап готов: {fname}")
+            except Exception as e:
+                st.error(str(e))
+
+        if "last_backup_data" in st.session_state:
+            st.download_button(
+                label="Скачать .sql файл",
+                data=st.session_state["last_backup_data"],
+                file_name=st.session_state["last_backup_name"],
+                mime="application/sql",
+            )
